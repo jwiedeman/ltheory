@@ -108,6 +108,18 @@ function HudProfile.fromPreset(id)
     return HudPresets.profile(id, FORMAT, VERSION)
 end
 
+-- How a profile is being checked: `from` names where it came from, in the
+-- warnings; `notes`, when given, keeps them; `quiet` logs none.
+local checking = { from = FILE_NAME }
+
+--- A problem found while checking a profile: logged (unless quiet), and kept
+--- in the notes when there are any.
+local function warn(fmt, ...)
+    local text = string.format(fmt, ...)
+    if not checking.quiet then Log.Warn("%s: %s", checking.from, text) end
+    if checking.notes then checking.notes[#checking.notes + 1] = text end
+end
+
 local function number(v, lo, hi, default)
     if type(v) ~= "number" or v ~= v then return default end
     return math.max(lo, math.min(hi, v))
@@ -132,9 +144,9 @@ local function checkItems(preset, id, list)
         local def = type(item) == "table" and HudElement.get(item.element)
         if not def then
             local name = type(item) == "table" and item.element
-            Log.Warn("hud.toml: mode %s: no HUD element %s; left out", id, tostring(name))
+            warn("mode %s: no HUD element %s; left out", id, tostring(name))
         elseif listed[item.element] then
-            Log.Warn("hud.toml: mode %s: HUD element %s listed again; left out", id, item.element)
+            warn("mode %s: HUD element %s listed again; left out", id, item.element)
         else
             listed[item.element] = true
             local show = SHOWS[item.show] and item.show or HudPresets.show(preset, id, item.element)
@@ -164,7 +176,7 @@ local function checkConditions(list)
         local why = type(name) ~= "string" and "no name" or badName and "not a name rules can use"
             or HudRules.nameTaken(name) or named[name] and "named twice" or type(c.expr) ~= "string" and "no rule"
         if why then
-            Log.Warn("hud.toml: condition %s: %s; left out", type(name) == "string" and name or tostring(i), why)
+            warn("condition %s: %s; left out", type(name) == "string" and name or tostring(i), why)
         else
             named[name] = true
             local label = type(c.label) == "string" and c.label:sub(1, 40) or name
@@ -174,7 +186,7 @@ local function checkConditions(list)
     for _, c in ipairs(conditions) do
         local k = HudRules.compile(c.expr, conditions, c.name)
         if not k.ok then
-            Log.Warn("hud.toml: condition %s: %s; it never holds until it's fixed", c.name, k.errors[1])
+            warn("condition %s: %s; it never holds until it's fixed", c.name, k.errors[1])
         end
     end
     return conditions
@@ -187,14 +199,14 @@ local function checkRules(list, modes, conditions)
     local rules = {}
     for i, r in ipairs(list) do
         if type(r) ~= "table" or type(r.when) ~= "string" then
-            Log.Warn("hud.toml: rule %d: no rule; left out", i)
+            warn("rule %d: no rule; left out", i)
         elseif not modes[r.mode] then
-            Log.Warn("hud.toml: rule %d (%s): no mode %s; left out", i, r.when, tostring(r.mode))
+            warn("rule %d (%s): no mode %s; left out", i, r.when, tostring(r.mode))
         else
             local rule = { when = r.when:sub(1, 400), mode = r.mode, hold = number(r.hold, 0, 60, 0) }
             local k = HudRules.compile(rule.when, conditions)
             if not k.ok then
-                Log.Warn("hud.toml: rule %d (%s): %s; it never holds until it's fixed", i, rule.when, k.errors[1])
+                warn("rule %d (%s): %s; it never holds until it's fixed", i, rule.when, k.errors[1])
             end
             rules[#rules + 1] = rule
         end
@@ -209,7 +221,7 @@ local function limitModes(profile)
     for i = #profile.order, HudProfile.MAX_MODES + 1, -1 do
         local id = table.remove(profile.order, i)
         profile.modes[id] = nil
-        Log.Warn("hud.toml: mode %s: more than %d modes; left out", id, HudProfile.MAX_MODES)
+        warn("mode %s: more than %d modes; left out", id, HudProfile.MAX_MODES)
     end
     local on = 0
     for _, id in ipairs(profile.order) do
@@ -218,23 +230,14 @@ local function limitModes(profile)
             on = on + 1
             if on > HudProfile.MAX_SWITCHER then
                 mode.switcher = false
-                Log.Warn("hud.toml: mode %s: more than %d modes on the quick switcher; taken off it", id,
-                    HudProfile.MAX_SWITCHER)
+                warn("mode %s: more than %d modes on the quick switcher; taken off it", id, HudProfile.MAX_SWITCHER)
             end
         end
     end
 end
 
 --- `data` (a decoded hud.toml) checked and tidied as a profile, or nil and why.
---- Each mode keeps its items (see `checkItems`); a mode's missing name and
---- icon (or an icon the game doesn't have) are as its preset has them, else its
---- id and the default icon; a mode is on the quick switcher unless it says
---- `switcher = false`. The id "auto" is the quick switcher's Auto: a mode with
---- it is left out with a warning.
----@param data any
----@return table|nil profile
----@return string|nil problem
-function HudProfile.validate(data)
+local function validate(data)
     if type(data) ~= "table" or data.format ~= FORMAT then return nil, "not a HUD profile (format)" end
     if data.version ~= VERSION then return nil, "a profile version this game can't read: " .. tostring(data.version) end
     if type(data.modes) ~= "table" then return nil, "no modes" end
@@ -245,7 +248,7 @@ function HudProfile.validate(data)
     profile.modes, profile.order = {}, {}
     for id, mode in pairs(data.modes) do
         if id == "auto" then
-            Log.Warn("hud.toml: mode auto: that's the quick switcher's Auto; left out")
+            warn("mode auto: that's the quick switcher's Auto; left out")
         elseif type(id) == "string" and type(mode) == "table" and type(mode.items) == "table" then
             local base = HudPresets.mode(preset, id)
             profile.modes[id] = {
@@ -274,8 +277,14 @@ function HudProfile.validate(data)
     limitModes(profile)
     profile.mode = profile.modes[data.mode] and data.mode or profile.order[1]
     if type(data.conditions) == "table" then profile.conditions = checkConditions(data.conditions) end
-    profile.rules = checkRules(type(data.rules) == "table" and data.rules or profile.rules, profile.modes,
-        profile.conditions)
+    local rules = data.rules
+    if type(rules) ~= "table" then -- the preset's, for the modes the file has
+        rules = {}
+        for _, rule in ipairs(profile.rules) do
+            if profile.modes[rule.mode] then rules[#rules + 1] = rule end
+        end
+    end
+    profile.rules = checkRules(rules, profile.modes, profile.conditions)
     profile.otherwise = profile.modes[data.otherwise] and data.otherwise
         or profile.modes[profile.otherwise] and profile.otherwise or profile.order[1]
     profile.auto = data.auto ~= false
@@ -283,12 +292,37 @@ function HudProfile.validate(data)
     return profile
 end
 
+---@class HudProfileCheck
+---@field from string|nil where the profile came from, as the warnings name it (default "hud.toml")
+---@field notes string[]|nil gets the warnings
+---@field quiet boolean|nil logs none
+
+--- `data` (a decoded hud.toml) checked and tidied as a profile, or nil and why.
+--- Each mode keeps its items (see `checkItems`); a mode's missing name and
+--- icon (or an icon the game doesn't have) are as its preset has them, else its
+--- id and the default icon; a mode is on the quick switcher unless it says
+--- `switcher = false`. The id "auto" is the quick switcher's Auto: a mode with
+--- it is left out with a warning. What's left out is logged as `check` says.
+---@param data any
+---@param check HudProfileCheck|nil
+---@return table|nil profile
+---@return string|nil problem
+function HudProfile.validate(data, check)
+    local outer = checking
+    check = check or {}
+    checking = { from = check.from or FILE_NAME, notes = check.notes, quiet = check.quiet }
+    local profile, problem = validate(data)
+    checking = outer
+    return profile, problem
+end
+
 --- The profile in `text` (hud.toml's), or nil and why.
 ---@param text string
-function HudProfile.decode(text)
+---@param check HudProfileCheck|nil
+function HudProfile.decode(text, check)
     local data, problem = Toml.Decode(text)
     if data == nil then return nil, "not TOML: " .. tostring(problem) end
-    return HudProfile.validate(data)
+    return HudProfile.validate(data, check)
 end
 
 --- The profile as hud.toml's text, its modes in their order.
@@ -405,6 +439,17 @@ end
 ---@return boolean
 function HudProfile.differsFrom(snapshot)
     return HudProfile.snapshot() ~= snapshot
+end
+
+--- Makes `profile` (checked, as `validate` gives it) the profile in use, as an
+--- import does: it keeps the picked preset, is changed from it, and is written
+--- to hud.toml at the next save.
+---@param profile table
+function HudProfile.adopt(profile)
+    HudProfile.current()
+    profile.preset = current.preset
+    current = profile
+    changed()
 end
 
 --- Puts the profile in use back as it was in `snapshot`.
@@ -525,10 +570,13 @@ function HudProfile.canAddMode()
     return #HudProfile.current().order < HudProfile.MAX_MODES
 end
 
---- A new mode's id, made from its `name`: its ASCII letters and digits in
---- lowercase, the rest as "_", at most 24 bytes, with a number added when
---- another mode has it ("mining_2"). Never "auto" (the quick switcher's).
-local function newModeId(profile, name)
+--- A new mode's id in `profile`, made from its `name`: its ASCII letters and
+--- digits in lowercase, the rest as "_", at most 24 bytes, with a number added
+--- when another mode has it ("mining_2"). Never "auto" (the quick switcher's).
+---@param profile table
+---@param name string
+---@return string
+function HudProfile.newModeId(profile, name)
     local base = name:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 24)
     if base == "" then base = "mode" end
     local id, n = base, 1
@@ -568,7 +616,7 @@ function HudProfile.addMode(name, icon, from, switcher)
         for i, element in ipairs(ELEMENTS) do items[i] = HudPresets.defaultItem(element, show) end
     end
     name = trim(name)
-    local id = newModeId(profile, name)
+    local id = HudProfile.newModeId(profile, name)
     profile.modes[id] = {
         name = name,
         icon = HudModeIcons.has(icon) and icon or HudModeIcons.DEFAULT,
