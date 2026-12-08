@@ -264,25 +264,35 @@ mod tests {
     }
 
     /// A decomposition at a scale is the unscaled one scaled, not decomposed again: a
-    /// decomposition takes hundreds of milliseconds where scaling one takes microseconds.
-    /// Carried over from `a_decomposition_at_a_scale_covers_the_scaled_mesh` on main (758d571fb).
+    /// decomposition takes hundreds of milliseconds where scaling one takes microseconds
+    /// (758d571fb). Asserted on the mechanism, because the result does not give it away: a
+    /// uniformly scaled mesh decomposes to the same piece count and the same scaled AABB either
+    /// way. Asking only for a scaled decomposition must build the unscaled one on the way, so
+    /// the unscaled entry is in the cache afterwards; if the kind is built from the scaled mesh
+    /// directly, it is not.
     #[test]
     fn test_a_decomposition_at_a_scale_is_the_unscaled_one_scaled() {
         let mesh = Mesh::new_box_sphere(6);
         let kind = MeshShapeKind::ConvexDecomposition;
-        let unscaled = mesh.collision_shape(kind, UNSCALED);
-        let scaled_shape = mesh.collision_shape(kind, 3.0);
+        let vertices = mesh.get_vertex_data();
+        let indices = mesh.get_index_data();
 
-        // Decomposing the scaled mesh afresh would not keep the piece count: scaling the pieces
-        // of the unscaled one does.
-        let pieces = |shape: &rp::SharedShape| shape.as_compound().map(|c| c.shapes().len());
-        assert_eq!(
-            pieces(&scaled_shape),
-            pieces(&unscaled),
-            "a scaled decomposition is the unscaled one's pieces scaled"
+        let mut cache = ShapeCache::default();
+        let scaled_shape = cache.get(1, kind, 3.0, &vertices, &indices);
+
+        assert!(
+            cache.shapes.contains_key(&(kind, UNSCALED.to_bits())),
+            "a scaled decomposition must come from the unscaled one, which stays cached"
+        );
+        assert!(
+            scaled_shape.as_compound().is_some(),
+            "scaling a decomposition keeps it a compound of pieces"
         );
 
-        let unscaled_aabb = unscaled.compute_local_aabb();
+        // And it covers the scaled mesh (main's half of this test).
+        let unscaled_aabb = cache
+            .get(1, kind, UNSCALED, &vertices, &indices)
+            .compute_local_aabb();
         let scaled_aabb = scaled_shape.compute_local_aabb();
         for axis in 0..3 {
             assert!((scaled_aabb.mins[axis] - 3.0 * unscaled_aabb.mins[axis]).abs() < 1e-6);
