@@ -17,7 +17,7 @@ local People = require("Modules.People.Components")
 ---(each station's credits, uptime, stock and prices; the agents by state and kind; what they earned and spent;
 ---the factions' treasuries; every credit there is) and keeps the series the charts draw, the last
 ---`keep` samples of each. With a CSV path it writes every sample as rows of `time,kind,name,key,value`,
----and a summary at `finish`.
+---and a summary at `finish`; with `tally`, also what happened between the samples (`EconomyTally`).
 ---@class EconomySampler
 ---@overload fun(self: EconomySampler, options: table|nil): EconomySampler class internal
 ---@overload fun(options: table|nil): EconomySampler class external
@@ -45,6 +45,10 @@ local EconomySampler = Class("EconomySampler", function(self, options)
         self.file = io.open(options.csvPath, "w")
         if self.file then
             self.file:write("time,kind,name,key,value\n")
+            if options.tally then
+                self.tally = require("Modules.Economy.Managers.EconomyTally")()
+                self.talliedAt = 0
+            end
         else
             Log.Warn("EconomySampler: can't write %s", options.csvPath)
         end
@@ -83,7 +87,10 @@ end
 ---@param key string
 ---@param value number
 function EconomySampler:row(now, kind, name, key, value)
-    if self.file then self.file:write(string.format("%.0f,%s,%s,%s,%.3f\n", now, kind, name, key, value)) end
+    if not self.file then return end
+    -- Some items' names have a comma ("ShipEngine,Thruster").
+    name, key = name:gsub(",", " "), key:gsub(",", " ")
+    self.file:write(string.format("%.0f,%s,%s,%s,%.3f\n", now, kind, name, key, value))
 end
 
 ---Takes a sample when one is due.
@@ -211,6 +218,11 @@ function EconomySampler:sample(now)
     self:row(now, "total", "economy", "stationCredits", totals.stationCredits)
     self:row(now, "total", "economy", "allCredits", allCredits)
 
+    if self.tally then
+        self.tally:sample(function(kind, name, key, value) self:row(now, kind, name, key, value) end, now - self.talliedAt)
+        self.talliedAt = now
+    end
+
     -- The series the charts draw.
     for name, sum in pairs(totals.priceSum) do self:push("price:" .. name, sum / totals.priceCount[name]) end
     for name, stock in pairs(totals.stock) do self:push("stock:" .. name, stock) end
@@ -291,6 +303,7 @@ end
 
 ---Writes the summary to the log and the CSV, and closes the CSV.
 function EconomySampler:finish()
+    if self.tally then self.tally:finish() end
     for _, line in ipairs(self:summary()) do
         Log.Info("EconomySampler: %s", line)
         if self.file then self.file:write("# " .. line .. "\n") end

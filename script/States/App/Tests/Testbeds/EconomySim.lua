@@ -12,8 +12,13 @@
 --   LTHEORY_ECONOMY_HOURS  simulated hours to run, then quit with a summary (default: until closed)
 --   LTHEORY_ECONOMY_LOG    a CSV file for every sample (`time,kind,name,key,value`) and the summary
 --   LTHEORY_ECONOMY_SAMPLE simulated seconds between samples (default 60)
+--   LTHEORY_ECONOMY_TALLY  "0": the CSV holds only what the economy is at each sample, not what
+--                          happened between them (`EconomyTally`)
 --   LTHEORY_ECONOMY_DESTROY a station's hull destroyed at a simulated time, as "<name>@<seconds>"
 --                          (e.g. "Foundry 1@3600"), to see the economy go on without it
+--   LTHEORY_ECONOMY_FRAME  steps a frame, always as many (default: as many as keep a frame short).
+--                          Captains think and routes are planned once a frame, so what a run does hangs
+--                          on it; a batch to compare with another sets it (`tools/economy`)
 -- Design: doc/script/economy-sim.md
 
 local Registry          = require('Core.ECS.Registry')
@@ -41,6 +46,7 @@ local ALL_VIRTUAL = os.getenv('LTHEORY_ECONOMY_VIRTUAL') == "1"
 -- Real seconds a frame aims at: the steps a frame adapt to it.
 local FRAME_TARGET_S = 0.15
 local MAX_STEPS = 2000
+local FRAME_STEPS = tonumber(os.getenv('LTHEORY_ECONOMY_FRAME'))
 local HOURS = tonumber(os.getenv('LTHEORY_ECONOMY_HOURS'))
 local FONT = 'Unageo-Medium'
 -- The map's ship trails: a point every this many simulated seconds, and this many points.
@@ -80,10 +86,11 @@ function EconomySim:onInit()
         Dormant.sleepRange, Dormant.wakeRange = 0, -1
     end
     self.fixedSimStepS = SIM_STEP_S
-    self.simStepsPerFrame = 20
+    self.simStepsPerFrame = FRAME_STEPS or 20
     self.sampler = EconomySampler({
         intervalS = tonumber(os.getenv('LTHEORY_ECONOMY_SAMPLE')) or 60,
         csvPath = os.getenv('LTHEORY_ECONOMY_LOG'),
+        tally = os.getenv('LTHEORY_ECONOMY_TALLY') ~= "0",
     })
     self.realClock = TimeStamp.Now()
     self.lastFrameAt = nil
@@ -174,14 +181,27 @@ function EconomySim:reportStuck(now)
     end
 end
 
----The steps a frame follow the frame's real time: more while frames are quick, fewer when slow.
+-- The Lua heap that is collected whole, KB, and how many times what is left after it the next may reach.
+local HEAP_MIN_KB, HEAP_GROWTH = 256 * 1024, 4
+
+---Collects the garbage of a frame's many steps: the application's own collector works in step with the
+---frames, and a frame here makes the garbage of hundreds.
+function EconomySim:collectGarbage()
+    if GC.GetMemory() < (self.collectAtKB or HEAP_MIN_KB) then return end
+    GC.Collect()
+    GC.Stop() -- a collection starts the automatic one again
+    self.collectAtKB = math.max(HEAP_MIN_KB, GC.GetMemory() * HEAP_GROWTH)
+end
+
+---The steps a frame follow the frame's real time, unless they are set: more while frames are quick, fewer
+---when slow.
 function EconomySim:adaptSteps()
     local now = self.realClock:getElapsed()
     if self.lastFrameAt then
         local frame = now - self.lastFrameAt
-        if frame < FRAME_TARGET_S * 0.8 then
+        if not FRAME_STEPS and frame < FRAME_TARGET_S * 0.8 then
             self.simStepsPerFrame = math.min(MAX_STEPS, math.ceil(self.simStepsPerFrame * 1.2) + 1)
-        elseif frame > FRAME_TARGET_S * 1.25 then
+        elseif not FRAME_STEPS and frame > FRAME_TARGET_S * 1.25 then
             self.simStepsPerFrame = math.max(1, math.floor(self.simStepsPerFrame * 0.8))
         end
         local sim = MarketplaceSystem:now()
@@ -196,6 +216,7 @@ function EconomySim:onRender(data)
     -- Starting up (the menu, the universe being made): the game draws as usual.
     if not self.playerShip then return EconomyGame.onRender(self, data) end
     self:adaptSteps()
+    self:collectGarbage()
     local w, h = Window:width(), Window:height()
     self:immediateUI(function()
         DrawEx.SimpleRect(0, 0, w, h, Color(0.03, 0.035, 0.05, 1))

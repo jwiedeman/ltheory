@@ -16,6 +16,7 @@ Core/ManagedReturnsTest
 Core/ScaleProbe
 Discovery/DiscoveryMissionsTest
 Discovery/DiscoveryTest
+Economy/EconomyTallyTest
 Economy/IndustryRulesTest
 Economy/ProductionWaitTest
 Economy/ProjectsTest
@@ -26,6 +27,7 @@ Gen/RuleConditionsTest
 Gen/StarTypesTest
 History/AllegianceTest
 History/ColonyTest
+History/HistorySamplerTest
 History/NameCultureTest
 Map/MapSignalsTest
 Missions/MissionSourcesTest
