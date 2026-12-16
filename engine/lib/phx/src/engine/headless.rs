@@ -10,6 +10,9 @@
 //! LTHEORY_HEADLESS_STATE=Economy/RecipeChainTest \
 //!     cargo test -p phx --lib run_one_state -- --ignored --nocapture
 //! ```
+//!
+//! A run that takes longer than `MAX_TIME` (an economy run, `tools/economy`) sets
+//! `LTHEORY_HEADLESS_MAX_S`, the real seconds it gets.
 
 #![allow(unsafe_code)]
 
@@ -107,6 +110,23 @@ pub fn data_dir(pid: u32) -> PathBuf {
 
 /// The time a state gets to end in: one still running then has no verdict.
 const MAX_TIME: Duration = Duration::from_secs(120);
+
+const MAX_TIME_VAR: &str = "LTHEORY_HEADLESS_MAX_S";
+
+/// The time this process's state gets: the seconds `LTHEORY_HEADLESS_MAX_S` says, or else `MAX_TIME`.
+fn max_time() -> Duration {
+    max_time_from(std::env::var(MAX_TIME_VAR).ok().as_deref())
+}
+
+fn max_time_from(seconds: Option<&str>) -> Duration {
+    let Some(seconds) = seconds else {
+        return MAX_TIME;
+    };
+    match seconds.parse() {
+        Ok(seconds) if seconds > 0 => Duration::from_secs(seconds),
+        _ => panic!("{MAX_TIME_VAR} must be whole seconds above 0, not {seconds:?}"),
+    }
+}
 
 /// The shortest frame, as with vsync on a 60 Hz display: without a GPU to wait for, frames take so
 /// little time that the states counting them, or simulating by them, would see something no game does.
@@ -212,8 +232,8 @@ fn run_state(app: &str) -> mlua::Result<Option<ExitCode>> {
     if !is_requested() {
         call("AppInit")?;
     }
-    let start = Instant::now();
-    while !is_requested() && start.elapsed() < MAX_TIME {
+    let (start, max_time) = (Instant::now(), max_time());
+    while !is_requested() && start.elapsed() < max_time {
         let frame_start = Instant::now();
         input.update_gamepad(|state| state.update());
         Font::next_frame();
@@ -249,8 +269,9 @@ fn run_one_state() {
         .try_init();
 
     // A script that never returns has no verdict either.
-    std::thread::spawn(|| {
-        std::thread::sleep(MAX_TIME + Duration::from_secs(30));
+    let max_time = max_time();
+    std::thread::spawn(move || {
+        std::thread::sleep(max_time + Duration::from_secs(30));
         println!("{VERDICT} none");
         std::process::exit(1);
     });
@@ -279,6 +300,7 @@ fn run_in_process(state: &str) -> Result<(), String> {
                 .1,
         )
         .env(STATE_VAR, state)
+        .env_remove(MAX_TIME_VAR)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -300,6 +322,16 @@ fn run_in_process(state: &str) -> Result<(), String> {
     let all: Vec<_> = stdout.lines().chain(stderr.lines()).collect();
     let tail = all[all.len().saturating_sub(40)..].join("\n    ");
     Err(format!("{}\n    {tail}", output.status))
+}
+
+#[test]
+fn a_long_run_can_ask_for_more_time() {
+    assert_eq!(max_time_from(None), MAX_TIME);
+    assert_eq!(max_time_from(Some("3600")), Duration::from_secs(3600));
+    for wrong in ["", "0", "-1", "1h"] {
+        let asked = std::panic::catch_unwind(|| max_time_from(Some(wrong)));
+        assert!(asked.is_err(), "{wrong:?} was taken");
+    }
 }
 
 #[test]
