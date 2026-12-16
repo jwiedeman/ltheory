@@ -18,6 +18,9 @@
 .zed/
 cmake-build-*/
 
+# Python
+__pycache__/
+
 # Agent skill/instruction projections (generated from the external workspace)
 .agents/
 .claude/
