@@ -108,6 +108,27 @@ The model's rates (`CivRates`) come from 24-hour `Testbeds/EconomySim` runs of t
 system (nine stations, one faction and the marauders), seed 1. Each rate keeps the daily
 measurement it comes from, so a recalibration changes the measurement and the rate follows.
 
+### Long runs
+
+`Testbeds/Chronicle` logs a history's economy over the years with `LTHEORY_CHRONICLE_CSV`, a sample every
+`LTHEORY_CHRONICLE_SAMPLE` years (10), through `Shared.History.Sampler`: rows of
+`time,kind,name,key,value` as `EconomySampler` writes them ([economy-sim.md](economy-sim.md#what-it-logs)),
+the time in years. `good` has each good's price against its base, stock, what is made and used, and the
+share of the settled systems where it is at its highest (`dear`) or lowest (`cheap`) price; `total` the
+galaxy's sums, its prosperity, its wars, the largest faction's share of the stations and how unevenly
+credits are spread; `faction` each living faction; `events` what happened since the last sample.
+
+The sampler reads the model and draws no random number, so a seed gives the same history with and
+without it. The testbed logs a digest of every history, which tells whether two are the same to the last
+bit; `History/HistorySamplerTest` checks it.
+
+`LTHEORY_CHRONICLE_SHOCK=<shock>@<year>` does something to the galaxy in a year, to see how it recovers
+(`Shared.History.Shocks`; no game runs them): `industry` leaves the system that makes the most metals one
+station a holder, `war` sets the largest faction and its largest neighbour on each other.
+`LTHEORY_CHRONICLE_SHOCK_DRY=1` only picks and watches the target: the run to compare with.
+
+`tools/economy` ([README](../../tools/economy/README.md)) runs all this over many seeds and reports on it.
+
 ### Two scales: systems and the galaxy
 
 The galaxy's history and its systems' histories are the same history, connected both ways through the

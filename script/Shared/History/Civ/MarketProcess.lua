@@ -45,6 +45,7 @@ local BUFFER_YEARS = 0.25
 local STOCK_LOSS = 1
 -- A price's range against its base, and how hard it answers a short or full stock.
 local PRICE_MIN, PRICE_MAX, ELASTICITY = 0.25, 5, 0.6
+CivMarketProcess.PriceMin, CivMarketProcess.PriceMax = PRICE_MIN, PRICE_MAX
 -- The share of the gap in price a link closes in a year, and what carrying a unit costs (a share of
 -- its base price).
 local TRADE_RATE, CARRY_COST = 4, 0.08

@@ -19,11 +19,19 @@
 --   LTHEORY_CHRONICLE_STARTS game seeds, comma separated or a range ("1-20"): instead of the above, for
 --                            each the galaxy and history a new game of that seed makes, and the
 --                            factions, stations, ships and relations its start system is seeded with
+--   LTHEORY_CHRONICLE_CSV    a CSV file for the last galaxy's economy over the years
+--                            (`time,kind,name,key,value`, `HistorySampler`; `tools/economy` reads it)
+--   LTHEORY_CHRONICLE_SAMPLE years between its samples (default 10)
+--   LTHEORY_CHRONICLE_SHOCK  what befalls the galaxy at a year, as "<shock>@<year>" (`Shared.History.Shocks`:
+--                            "industry", "war")
+--   LTHEORY_CHRONICLE_SHOCK_DRY "1": the shock only picks and watches its target, the run to compare with
 -- Design: doc/script/history.md
 
 local Application = require('States.Application')
 local History     = require('Shared.History')
 local Galaxy      = require('Shared.Galaxy')
+local HistorySampler = require('Shared.History.Sampler')
+local HistoryShocks = require('Shared.History.Shocks')
 
 ---@class ChronicleTestbed: Application
 local ChronicleTest = Subclass("ChronicleTestbed", Application)
@@ -35,6 +43,30 @@ local EXPORT_SIZE = tonumber(os.getenv('LTHEORY_CHRONICLE_EXPORT_SIZE')) or 100
 local EXPORT_EVERY = tonumber(os.getenv('LTHEORY_CHRONICLE_EXPORT_EVERY')) or 2
 local SEED = tonumber(os.getenv('LTHEORY_CHRONICLE_SEED')) or 1
 local DIFFICULTY = tonumber(os.getenv('LTHEORY_CHRONICLE_DIFFICULTY')) or Config.gen.historySettleDifficulty
+local CSV = os.getenv('LTHEORY_CHRONICLE_CSV')
+local SAMPLE_YEARS = tonumber(os.getenv('LTHEORY_CHRONICLE_SAMPLE')) or 10
+local SHOCK, SHOCK_YEAR = (os.getenv('LTHEORY_CHRONICLE_SHOCK') or ""):match("^(%a+)@(%d+)$")
+-- A shock is sampled every year for this long.
+local CLOSE_YEARS = 100
+local SHOCK_DRY = os.getenv('LTHEORY_CHRONICLE_SHOCK_DRY') == "1"
+
+---What is done after each year of the history: the shock when it is due, and the sample.
+---@param sampler HistorySampler|nil
+---@return fun(model: CivModel)|nil
+local function eachYear(sampler)
+    local shock = SHOCK and assert(HistoryShocks[SHOCK], "Chronicle: no shock " .. SHOCK)
+    if not sampler and not shock then return nil end
+    return function(model)
+        local target = shock and model.year >= tonumber(SHOCK_YEAR) and shock.pick(model)
+        if target and sampler then sampler:watchClosely(target.system, model.year + CLOSE_YEARS) end
+        if sampler then sampler:update(model) end
+        if not shock or model.year < tonumber(SHOCK_YEAR) then return end
+        Log.Info("Chronicle: shock %s in year %d: %s%s", SHOCK, model.year, target and target.text or "nothing to hit",
+            SHOCK_DRY and " (only watched)" or "")
+        if target and not SHOCK_DRY then shock.apply(model, target) end
+        shock = nil
+    end
+end
 
 ---Runs one galaxy's history and logs it.
 ---@param count integer
@@ -55,10 +87,14 @@ function ChronicleTest:runGalaxy(count)
     -- Exported galaxies keep a frame of their own every few years; the time is the history's either
     -- way (the snapshots are only a few array copies). The annals are timed apart, below.
     local export = EXPORT and count == EXPORT_SIZE
+    local sampler = CSV and HistorySampler({ path = CSV, everyYears = SAMPLE_YEARS })
     local model, frames = History.runOnGalaxy(graph, SEED, YEARS, { systems = count, annals = false,
+        onStep = eachYear(sampler),
         record = export and EXPORT_EVERY or nil, snapshot = export and function(m) return self:snapshot(m) end or nil,
         model = { profile = true, settleDifficulty = DIFFICULTY } })
     local seconds = clock:getElapsed()
+    if sampler then sampler:finish() end
+    local digest = HistorySampler.digest(model)
     local alive, owned = model:territory()
     local stations, people, ships, ownedSystems = 0, 0, 0, 0
     for _, s in ipairs(model.systems) do
@@ -120,6 +156,7 @@ function ChronicleTest:runGalaxy(count)
     for kind, n in pairs(byKind) do kinds[#kinds + 1] = kind .. " " .. n end
     table.sort(kinds)
     Log.Info("Chronicle: %d systems, %d years: %.2f s real", count, YEARS, seconds)
+    Log.Info("Chronicle:   digest %s", digest)
     local timings = {}
     for _, process in ipairs(model.processes) do
         timings[#timings + 1] = string.format("%s %.2f", process.name, model.timings[process.name] or 0)
