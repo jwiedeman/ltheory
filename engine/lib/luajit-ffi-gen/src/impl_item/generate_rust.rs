@@ -6,6 +6,7 @@ use super::ImplInfo;
 use super::method_info::*;
 use super::type_info::*;
 use crate::args::ImplAttrArgs;
+use crate::util::gen_test_symbols;
 
 impl ImplInfo {
     pub fn gen_rust_ffi(&self, attr_args: &ImplAttrArgs) -> TokenStream {
@@ -31,9 +32,26 @@ impl ImplInfo {
             quote! {}
         };
 
+        let mut symbols: Vec<_> = self
+            .methods
+            .iter()
+            .map(|method| {
+                let name = format!("{module_name}_{}", method.as_ffi_name());
+                let ident = format_ident!("{name}");
+                (name, quote! { #ident as *const () })
+            })
+            .collect();
+        if self.is_managed() {
+            let name = format!("{module_name}_Free");
+            let ident = format_ident!("{name}");
+            symbols.push((name, quote! { #ident as *const () }));
+        }
+        let test_symbols = gen_test_symbols(&symbols);
+
         quote! {
             #free_method_token
             #(#method_tokens)*
+            #test_symbols
         }
     }
 

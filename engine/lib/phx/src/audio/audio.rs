@@ -10,6 +10,22 @@ use super::sound_instance::SoundHandle;
 use super::{Sound, SoundInstance};
 use crate::math::*;
 
+#[cfg(not(test))]
+type Backend = kira::DefaultBackend;
+/// Unit tests play into kira's mock backend: a test machine may have no audio device.
+#[cfg(test)]
+type Backend = kira::backend::mock::MockBackend;
+
+#[cfg(not(test))]
+fn open_device() -> AudioManager<Backend> {
+    AudioManager::new(AudioManagerSettings::default())
+        .unwrap_or_else(|err| panic!("Cannot open the audio output device: {err}"))
+}
+#[cfg(test)]
+fn open_device() -> AudioManager<Backend> {
+    AudioManager::new(AudioManagerSettings::default()).unwrap()
+}
+
 /// How far 3D sounds pan between the ears: the ear facing away from a sound
 /// keeps half of its amplitude.
 const SPATIALIZATION_STRENGTH: f32 = 0.5;
@@ -39,7 +55,7 @@ struct ListenerInfo {
 }
 
 pub struct Audio {
-    audio_manager: AudioManager,
+    audio_manager: AudioManager<Backend>,
     listener_info: ListenerInfo,
     audio_origin: Position,
 }
@@ -51,8 +67,7 @@ impl Audio {
     /// Panics if the output device cannot be opened.
     #[bind(name = "Create")]
     pub fn new() -> Self {
-        let mut audio_manager = AudioManager::new(AudioManagerSettings::default())
-            .unwrap_or_else(|err| panic!("Cannot open the audio output device: {err}"));
+        let mut audio_manager = open_device();
 
         let position = Position::ZERO;
         let orientation = Quat::IDENTITY;

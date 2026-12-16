@@ -1,0 +1,109 @@
+# The states of script/States/App/Tests that run without a window or a GPU (see headless.rs).
+# `lua_test_states_pass` runs the ones below, each of which has to end with the success exit code.
+# Nothing that is drawn is checked: pictures and textures read back blank, and rocks are ellipsoids.
+
+Cameras/ChaseCameraTest
+Cameras/ViewSizeProbe
+Constructs/DriveTurnTest
+Constructs/FlightControlTest
+Constructs/HullReleaseTest
+Constructs/MissileContactTest
+Constructs/MoonRowTest
+Constructs/SteeringFeelTest
+Core/EntityHandleTest
+Core/KindMarkersTest
+Core/ManagedReturnsTest
+Core/ScaleProbe
+Discovery/DiscoveryMissionsTest
+Discovery/DiscoveryTest
+Economy/IndustryRulesTest
+Economy/ProductionWaitTest
+Economy/ProjectsTest
+Economy/RecipeChainTest
+Economy/StationModulesTest
+Gen/PlanetTypesTest
+Gen/RuleConditionsTest
+Gen/StarTypesTest
+History/AllegianceTest
+History/ColonyTest
+History/NameCultureTest
+Map/MapSignalsTest
+Missions/MissionSourcesTest
+Missions/QueryTest
+Navigation/ApproachTest
+Navigation/CostProfileTest
+Navigation/EstimateTest
+Navigation/OrdersTest
+Navigation/RateClassTest
+Navigation/ZoneComponentsTest
+Physics/BeltFlightTest
+Physics/GravityWellTest
+Physics/QueryTest
+Physics/RockFlightTest
+Player/AimMarkerTest
+Player/BusyPortsTest
+Player/FleetGroupsTest
+Rendering/NebulaPlacementTest
+Save/SaveCompatibilityTest
+Save/SaveMigrationTest
+Save/SaveRoundTripTest
+Spatial/OrbitTest
+Strategy/StrategyModelTest
+Testbeds/HullCloseups
+UI/ComponentStateTest
+UI/NewgameCapture
+UI/ScreenProjectionTest
+Weather/WeatherTest
+
+# Over 15 seconds each: only `slow_lua_test_states_pass` runs them, which is ignored by default.
+
+slow Constructs/ContactIndexTest
+slow Constructs/DeathExplosionTest
+slow Constructs/DebrisContactTest
+slow Constructs/StarHeatTest
+slow Core/SceneTeardownTest
+slow Core/SystemSwitchTest
+slow Discovery/AtlasTest
+slow Economy/EconomyDemoTest
+slow Map/MapFiltersTest
+slow Map/RealmsMapTest
+slow Map/SystemLayersTest
+slow Missions/WorldEventsTest
+slow Navigation/DemoTest
+slow Navigation/UsageTest
+slow Player/AimAssistTest
+slow Player/FlightPointerTest
+slow Player/PlayerFactionTest
+slow Player/PlayerLoadoutTest
+slow Player/PlayerMiningTest
+slow Player/RingOreTest
+slow Save/GameSaveTest
+slow Save/SaveFixturesTest
+slow Strategy/LiveAllegianceTest
+slow Testbeds/DockedScreens
+slow Testbeds/DriveThrottle
+slow Testbeds/PhotoMode
+slow Testbeds/PlayerAssets
+slow Testbeds/PlayerDocking
+slow Testbeds/PlayerFleet
+slow Testbeds/StationLife
+slow Travel/GateEntryTest
+slow Travel/RouteTest
+
+# The rest don't pass this way.
+#
+# They check what the GPU made:
+#   Gen/TexGenJobTest, Gen/AsteroidCaveTest, Gen/AsteroidBaseTest, Docking/CaveDockingTest (rock shapes),
+#   Player/ImpactGlareTest (the picture), Economy/ColonyPortTest (streets grown on the terrain)
+# Their golden mesh digests differ, though nothing in them is drawn:
+#   Gen/CargoKitTest, Gen/StationKitTest, Gen/FreighterHullTest
+# A check fails that has no visible link to the GPU:
+#   Core/NewGameTest, Map/CommandTest, Spatial/KeplerOrbitTest, Strategy/LiveHistoryTest,
+#   Constructs/StationCombatTest, Testbeds/WarFront
+# They pass on some runs only, most of them by how fast the machine is:
+#   Constructs/AutoPilotTest, Constructs/PointDefenseTest, Constructs/TurretLooksTest, Discovery/SiteTest,
+#   Missions/MissionsTest, Navigation/EventsTest, Testbeds/BattleGroup
+# Not done after two minutes:
+#   NavigationSandbox, Rendering/VolumeProbe, Testbeds/Discovery, Testbeds/Missions, Testbeds/PlayerSecurity
+# They end only when an environment variable asks for screenshots:
+#   Testbeds/Wormhole, Testbeds/WormholeLane

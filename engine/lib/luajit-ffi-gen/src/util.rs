@@ -1,3 +1,5 @@
+use proc_macro2::TokenStream;
+use quote::quote;
 use syn::spanned::Spanned;
 use syn::{
     Attribute, Error, Expr, ExprLit, GenericArgument, Lit, Meta, Path, PathArguments, Result, Type,
@@ -134,6 +136,28 @@ pub fn camel_to_snake_case(s: &str, to_upper: bool) -> String {
     }
 
     res
+}
+
+/// Lists exported items (name, address as `*const ()`) for `phx`'s unit tests. A test binary exports
+/// no symbols, so LuaJIT's `ffi.C` can't find them there: the headless engine resolves them from this
+/// list instead (`phx`'s `engine/headless.rs`). Other builds and crates get nothing.
+pub fn gen_test_symbols(symbols: &[(String, TokenStream)]) -> TokenStream {
+    let in_phx = std::env::var("CARGO_PKG_NAME").is_ok_and(|name| name == "phx");
+    if !in_phx || symbols.is_empty() {
+        return quote! {};
+    }
+    let names = symbols.iter().map(|(name, _)| name);
+    let addresses = symbols.iter().map(|(_, address)| address);
+
+    quote! {
+        #[cfg(test)]
+        #[allow(unsafe_code)]
+        const _: () = {
+            #[linkme::distributed_slice(crate::engine::headless::FFI_SYMBOLS)]
+            static SYMBOLS: &[crate::engine::headless::FfiSymbol] =
+                &[#(crate::engine::headless::FfiSymbol(#names, #addresses)),*];
+        };
+    }
 }
 
 #[cfg(test)]

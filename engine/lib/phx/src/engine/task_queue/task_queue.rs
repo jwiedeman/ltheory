@@ -10,6 +10,14 @@ use super::{
 };
 use crate::engine::{Payload, PayloadType};
 
+/// What a worker's fresh Lua state needs before its script runs: nothing in the game.
+#[cfg(not(test))]
+fn setup_worker(_: &mlua::Lua) -> mlua::Result<()> {
+    Ok(())
+}
+#[cfg(test)]
+use crate::engine::headless::resolve_ffi as setup_worker;
+
 /// Task queue is a worker threads manager.
 /// It can be used to start either custom Lua scripts in a separate threads or predefined engine workers.
 /// When started workers can accept tasks and return their results.
@@ -104,7 +112,7 @@ impl TaskQueue {
         let worker_thread = Worker::new(
             worker_name,
             instances_count,
-            lua_worker_body(worker_name.to_string(), script_path, |_| Ok(())),
+            lua_worker_body(worker_name.to_string(), script_path, setup_worker),
         );
 
         self.lua_workers.insert(worker_id, worker_thread);

@@ -3,6 +3,8 @@ mod engine;
 mod event_bus;
 mod exit_request;
 mod expected_panic;
+#[cfg(test)]
+pub(crate) mod headless;
 mod main_loop;
 mod payload;
 mod task_queue;

@@ -6,7 +6,7 @@ use crossbeam::channel::{Receiver, RecvTimeoutError, Sender};
 use tracing::{debug, info, warn};
 
 use crate::render::thread::CommandReply;
-use crate::render::thread::command_executor_wgpu::WgpuCommandExecutor;
+use crate::render::thread::command_executor_wgpu::{WgpuCommandExecutor, reflect_blocks};
 use crate::render::{PassCommands, RenderCommand, RenderStats, ReturnedChunk};
 use crate::window::WgpuStartupBundle;
 
@@ -178,20 +178,42 @@ impl RenderThread {
     }
 }
 
-/// What a renderer without a GPU device answers: nothing is drawn, but every
-/// caller blocked on a reply is released (fences, shader creation, readbacks)
-/// and ring memory goes back to the main thread as it would after an upload.
+/// What a renderer without a GPU device answers: nothing is drawn, so a read
+/// gives zeros. Shaders are compiled as far as their uniform blocks, which the
+/// scripts need. Every caller waiting for a reply is released (fences,
+/// readbacks), and ring memory goes back to the main thread as it would after
+/// an upload.
 fn headless_execute(cmd: RenderCommand) -> (CommandReply, Vec<ReturnedChunk>) {
     let mut returned = Vec::new();
     let reply = match cmd {
         RenderCommand::Fence { fence_id } => CommandReply::Fence(fence_id),
         RenderCommand::PacingFence { fence_id } => CommandReply::PacingFence(fence_id),
-        RenderCommand::CreateShader { reply_tx, .. } => {
-            let _ = reply_tx.send(Ok(Vec::new()));
+        RenderCommand::CreateShader {
+            vertex_src,
+            fragment_src,
+            layout,
+            reply_tx,
+            ..
+        } => {
+            let _ = reply_tx.send(reflect_blocks(&vertex_src, &fragment_src, &layout));
             CommandReply::None
         }
-        RenderCommand::ReadTextureSync { reply_tx, .. } => {
-            let _ = reply_tx.send(Vec::new());
+        RenderCommand::ReadTextureSync {
+            region,
+            format,
+            reply_tx,
+            ..
+        } => {
+            let _ = reply_tx.send(vec![0; region.bytes(format)]);
+            CommandReply::None
+        }
+        RenderCommand::ReadbackAsync {
+            region,
+            format,
+            slot,
+            ..
+        } => {
+            slot.complete(vec![0; region.bytes(format)]);
             CommandReply::None
         }
         RenderCommand::PassCommands(commands) => {

@@ -701,6 +701,16 @@ pub(super) fn compile_pair(
     })
 }
 
+/// The uniform blocks of a program, compiled without a device: what `RenderCommand::CreateShader`
+/// answers, for a renderer that has none.
+pub(crate) fn reflect_blocks(
+    vs_src: &str,
+    fs_src: &str,
+    layout: &ShaderLayout,
+) -> Result<Vec<BlockLayout>, String> {
+    compile_pair(vs_src, fs_src, layout).map(|pair| pair.blocks)
+}
+
 /// Names of the declared samplers `module` samples through (`texture`,
 /// `textureLod`, ...: an `ImageSample`), or `None` if a sample's image is not
 /// a global and so cannot be told apart.

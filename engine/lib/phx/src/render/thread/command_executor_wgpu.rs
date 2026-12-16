@@ -83,6 +83,7 @@ use bind::{CachedBg, Defaults, GroupLayout, GroupLayoutKey};
 use formats::*;
 use pass::{PassRt, Quad, VariantKey, ViewKey};
 use shader::VertexInput;
+pub(super) use shader::reflect_blocks;
 #[cfg(test)]
 pub(crate) use shader::{READ_LOOSE_UNIFORM, adapt_single_stage, parse_adapted};
 

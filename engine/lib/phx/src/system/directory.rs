@@ -1,8 +1,21 @@
 use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::{env, fs};
 
+#[cfg(not(test))]
 use directories::ProjectDirs;
 use tracing::error;
+
+/// Where an app keeps its files for this user.
+#[cfg(not(test))]
+fn data_dir(org: &str, app: &str) -> Option<PathBuf> {
+    ProjectDirs::from("", org, app).map(|dirs| dirs.data_dir().to_path_buf())
+}
+/// Unit tests keep theirs out of the user's: without a GPU the caches a game writes are blank.
+#[cfg(test)]
+fn data_dir(_org: &str, app: &str) -> Option<PathBuf> {
+    Some(crate::engine::headless::data_dir(std::process::id()).join(app))
+}
 
 #[repr(C)]
 pub struct Directory {
@@ -62,10 +75,8 @@ impl Directory {
     }
 
     pub fn get_pref_path(org: &str, app: &str) -> Option<String> {
-        if let Some(proj_dirs) = ProjectDirs::from("", org, app) {
-            let path = proj_dirs.data_dir();
-
-            if let Err(err) = std::fs::create_dir_all(path) {
+        if let Some(path) = data_dir(org, app) {
+            if let Err(err) = std::fs::create_dir_all(&path) {
                 error!("Cannot create project dir: {path:?}. Error: {err}");
                 None
             } else if let Some(path_str) = path.to_str() {

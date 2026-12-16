@@ -5,7 +5,7 @@ use syn::Ident;
 use super::EnumInfo;
 use crate::args::EnumAttrArgs;
 use crate::enum_item::variants_info::VariantValue;
-use crate::util::camel_to_snake_case;
+use crate::util::{camel_to_snake_case, gen_test_symbols};
 
 impl EnumInfo {
     pub fn gen_rust_ffi(&self, repr_type_ident: &Ident, attr_args: &EnumAttrArgs) -> TokenStream {
@@ -64,6 +64,22 @@ impl EnumInfo {
         };
         let to_string_c_ident = format_ident!("{}_ToString", self.name);
 
+        let exported_enum_name = attr_args.name().unwrap_or(&self.name);
+        let mut symbols = vec![(
+            format!("{exported_enum_name}_ToString"),
+            quote! { #to_string_c_ident as *const () },
+        )];
+        if !constant_items.is_empty() {
+            symbols.extend(variant_pairs.iter().map(|(_, variant_name, _)| {
+                let const_ident = format_ident!("{}_{variant_name}", self.name);
+                (
+                    format!("{exported_enum_name}_{variant_name}"),
+                    quote! { &raw const #const_ident as *const () },
+                )
+            }));
+        }
+        let test_symbols = gen_test_symbols(&symbols);
+
         quote! {
             impl #self_ident {
                 pub const SIZE: usize = #enum_size;
@@ -91,6 +107,8 @@ impl EnumInfo {
 
                 internal::static_string!(res)
             }
+
+            #test_symbols
         }
     }
 }

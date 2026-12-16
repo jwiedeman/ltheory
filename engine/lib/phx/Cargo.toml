@@ -76,6 +76,8 @@ rayon = "1.10"
 
 [dev-dependencies]
 test-log = "0.2"
+# The list of exported functions the headless engine gives LuaJIT (engine/headless.rs).
+linkme = "0.3"
 criterion.workspace = true
 # The SPIR-V backend for layout_parity's travel_volume test: wgpu turns it on only with its
 # Vulkan backend, which Apple targets don't build. The same naga as wgpu's.
