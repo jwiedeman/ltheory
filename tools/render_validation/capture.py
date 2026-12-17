@@ -2,10 +2,14 @@
 
     python tools/render_validation/capture.py <backend> [scene...]
     python tools/render_validation/capture.py --baseline [scene...]
+    python tools/render_validation/capture.py --menus <folder>
 
 Writes target/render_validation/captures/<backend>/<scene>.png and .json
 (stats parsed from the CAPTURE log line printed by Application:captureTick).
 --baseline copies the wgpu captures into tools/render_validation/baseline/.
+--menus runs MenuSmokeTest, which saves a screenshot of every menu, dialog and
+screen it opens into <folder> (emptied of older ones first); `compare.py
+--folders` diffs two such folders.
 
 Every capture runs a full Lua GC halfway to its (first) capture frame
 (LTHEORY_CAPTURE_GC_FRAME): a GPU resource whose only strong reference was a
@@ -42,6 +46,9 @@ VARIANTS = {
 }
 FRAME = os.environ.get("LTHEORY_CAPTURE_FRAME", "120")
 TIMEOUT = float(os.environ.get("CAPTURE_TIMEOUT_SECONDS", "300"))
+# MenuSmokeTest opens every screen and starts every scenario in one run.
+MENUS_TIMEOUT = float(os.environ.get("CAPTURE_TIMEOUT_SECONDS", "3600"))
+MENUS_PASSED = "MenuSmokeTest: passed"
 # A texture bound after its GPU object was destroyed (GL and wgpu word it the same).
 MISSING_TEXTURE_RE = re.compile(r"texture ResourceId\(\d+\) not found")
 
@@ -61,6 +68,49 @@ exe = launch.exe(target_dir)
 STATS_RE = re.compile(r"CAPTURE (frame=.*)")
 
 
+def run_state(state, env, log_path, timeout):
+    """Run a state with its output in `log_path`. Its log without colors, or None when it took
+    longer than `timeout` seconds."""
+    with log_path.open("w", encoding="utf-8", newline="") as log:
+        proc = subprocess.Popen(
+            [str(exe), "-e", "./script/Main.lua", state],
+            cwd=workdir, env=env, stdout=log, stderr=subprocess.STDOUT,
+            **launch.POPEN_GROUP,
+        )
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            launch.kill_tree(proc)
+            print(f"{state}: TIMEOUT after {timeout}s (log {log_path})")
+            return None
+    return re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(encoding="utf-8", errors="replace"))
+
+
+def capture_menus(folder):
+    """Screenshots of every screen MenuSmokeTest opens, in `folder`, with the log beside them."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for png in folder.glob("*.png"):
+        png.unlink()
+    env = os.environ.copy()
+    env["LTHEORY_MENU_SHOTS"] = str(folder.resolve())
+    # A fixed time step, window size and star system behind the menu; the picture this names is not taken.
+    env["LTHEORY_CAPTURE"] = str(folder.resolve() / "unused.png")
+    env.setdefault("LTHEORY_CAPTURE_SEED", "1")
+    launch.prepare_env(env, "wgpu")
+    log_path = folder / "MenuSmokeTest.log"
+    text = run_state("MenuSmokeTest", env, log_path, MENUS_TIMEOUT)
+    if text is None:
+        return False
+    shots = len(list(folder.glob("*.png")))
+    lost = sorted(set(MISSING_TEXTURE_RE.findall(text)))
+    if MENUS_PASSED not in text or lost:
+        why = f"bound after destruction: {', '.join(lost)}" if lost else "the test did not pass"
+        print(f"menus: FAILED ({why}; {shots} screenshots, log {log_path})")
+        return False
+    print(f"menus: ok, {shots} screenshots in {folder}")
+    return True
+
+
 def capture(backend, scene):
     out_dir = artifact_dir / "captures" / backend
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -77,19 +127,9 @@ def capture(backend, scene):
     frames = [env["LTHEORY_CAPTURE_FRAME"], *env.get("LTHEORY_CAPTURE_EXTRA_FRAMES", "").split(",")]
     env.setdefault("LTHEORY_CAPTURE_GC_FRAME", str(max(1, min(int(f) for f in frames if f) // 2)))
     launch.prepare_env(env, backend)
-    with log_path.open("w", encoding="utf-8", newline="") as log:
-        proc = subprocess.Popen(
-            [str(exe), "-e", "./script/Main.lua", state],
-            cwd=workdir, env=env, stdout=log, stderr=subprocess.STDOUT,
-            **launch.POPEN_GROUP,
-        )
-        try:
-            proc.wait(timeout=TIMEOUT)
-        except subprocess.TimeoutExpired:
-            launch.kill_tree(proc)
-            print(f"{scene}: TIMEOUT after {TIMEOUT}s (log {log_path})")
-            return False
-    text = re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(encoding="utf-8", errors="replace"))
+    text = run_state(state, env, log_path, TIMEOUT)
+    if text is None:
+        return False
     m = STATS_RE.search(text)
     missing = [n for n in outputs(scene) if not (out_dir / f"{n}.png").exists()]
     if missing or not m:
@@ -128,7 +168,9 @@ def main():
             shutil.copy2(f, baseline_dir / f.name)
             print(f"baseline <- {f.name}")
         return 0
-    if not args:
+    if args[:1] == ["--menus"] and len(args) == 2:
+        return 0 if capture_menus(Path(args[1])) else 1
+    if not args or args[0] == "--menus":
         print(__doc__)
         return 2
     backend, scenes = args[0], args[1:] or SCENES
