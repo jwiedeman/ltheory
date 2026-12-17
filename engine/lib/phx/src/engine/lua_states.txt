@@ -4,6 +4,7 @@
 
 Cameras/ChaseCameraTest
 Cameras/ViewSizeProbe
+Constructs/DamageTest
 Constructs/DriveTurnTest
 Constructs/FlightControlTest
 Constructs/HullReleaseTest
