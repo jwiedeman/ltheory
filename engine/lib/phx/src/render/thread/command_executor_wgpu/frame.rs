@@ -185,16 +185,16 @@ impl WgpuCommandExecutor {
         });
     }
 
-    /// Attach the surface (render-thread startup path). Its swapchain is made
+    /// Attach the surface, if any (render-thread startup path). Its swapchain is made
     /// at the first present and remade on `Resize` and `SetPresentMode`.
     pub fn with_surface(
         mut self,
-        surface: wgpu::Surface<'static>,
+        surface: Option<wgpu::Surface<'static>>,
         surface_config: wgpu::SurfaceConfiguration,
         width: u32,
         height: u32,
     ) -> Self {
-        self.surface = Some(surface);
+        self.surface = surface;
         self.surface_config = Some(surface_config);
         self.surface_size = (width.max(1), height.max(1));
         self

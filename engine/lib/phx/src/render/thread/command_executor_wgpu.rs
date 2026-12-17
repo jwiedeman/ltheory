@@ -781,12 +781,8 @@ mod tests {
     /// `headless`, on a device that lacks `withheld` even where the adapter
     /// has it (to run the paths of weaker adapters).
     fn headless_without(withheld: wgpu::Features) -> Option<WgpuCommandExecutor> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = crate::window::poll_startup_future(
-            instance.request_adapter(&wgpu::RequestAdapterOptions::default()),
-        )
-        .ok()?
-        .ok()?;
+        let instance = crate::window::create_instance();
+        let adapter = crate::window::request_adapter(&instance, None).ok()?;
         let (device, queue) =
             crate::window::poll_startup_future(adapter.request_device(&wgpu::DeviceDescriptor {
                 required_features: crate::window::wanted_features(adapter.features()) - withheld,

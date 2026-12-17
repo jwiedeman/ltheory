@@ -18,6 +18,8 @@ use crate::window::*;
 
 pub struct Engine {
     pub init_time: TimeStamp,
+    /// Frames run so far: the clock of `get_time` under `LTHEORY_FIXED_CLOCK`.
+    pub frame_count: u64,
     pub window: Window,
     pub cache: CachedWindow,
     pub hmgui: HmGui,
@@ -175,6 +177,7 @@ impl Engine {
 
         Self {
             init_time: TimeStamp::now(),
+            frame_count: 0,
             window,
             cache,
             winit_window,
@@ -667,8 +670,14 @@ impl Engine {
         8_usize.wrapping_mul(std::mem::size_of::<*mut libc::c_void>()) as i32
     }
 
-    /// Return time passed since engine start.
+    /// Return time passed since engine start. With `LTHEORY_FIXED_CLOCK` set it counts frames, a
+    /// 60th of a second each, so what a capture draws doesn't depend on how fast it ran.
     pub fn get_time(&self) -> f64 {
+        static FIXED: std::sync::LazyLock<bool> =
+            std::sync::LazyLock::new(|| std::env::var_os("LTHEORY_FIXED_CLOCK").is_some());
+        if *FIXED {
+            return self.frame_count as f64 / 60.0;
+        }
         self.init_time.get_elapsed()
     }
 

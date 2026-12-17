@@ -27,7 +27,8 @@ function Engine.Abort() end
 ---@return integer
 function Engine.GetBits() end
 
--- Return time passed since engine start.
+-- Return time passed since engine start. With `LTHEORY_FIXED_CLOCK` set it counts frames, a
+-- 60th of a second each, so what a capture draws doesn't depend on how fast it ran.
 ---@return number
 function Engine:getTime() end
 

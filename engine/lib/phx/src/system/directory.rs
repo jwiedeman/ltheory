@@ -6,9 +6,13 @@ use std::{env, fs};
 use directories::ProjectDirs;
 use tracing::error;
 
-/// Where an app keeps its files for this user.
+/// Where an app keeps its files for this user, or in a folder of its own
+/// under `LTHEORY_DATA_DIR` (a test run that must leave the user's alone).
 #[cfg(not(test))]
 fn data_dir(org: &str, app: &str) -> Option<PathBuf> {
+    if let Some(dir) = env::var_os("LTHEORY_DATA_DIR").filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(dir).join(app));
+    }
     ProjectDirs::from("", org, app).map(|dirs| dirs.data_dir().to_path_buf())
 }
 /// Unit tests keep theirs out of the user's: without a GPU the caches a game writes are blank.

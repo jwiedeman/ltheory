@@ -339,6 +339,7 @@ impl ApplicationHandler for MainLoop {
 
         // Present the frame (on the render thread) and pace frames in flight.
         engine.renderer.end_frame_triple_buffered();
+        engine.frame_count += 1;
     }
 
     fn exiting(&mut self, _: &ActiveEventLoop) {
