@@ -33,6 +33,7 @@ History/ColonyTest
 History/HistorySamplerTest
 History/NameCultureTest
 Map/MapSignalsTest
+Missions/MissionEndTest
 Missions/MissionSourcesTest
 Missions/QueryTest
 Navigation/ApproachTest

@@ -280,6 +280,7 @@ through `MissionHud`, which knows nothing of how it is drawn.
 
 - `Missions/QueryTest`, `Missions/WorldEventsTest`: the world query and the events.
 - `Missions/MissionsTest`: a mission driven through its steps, a save and load, its ends.
+- `Missions/MissionEndTest`: a mission ends once, with one notice; a patrol's ends as its contract does.
 - `Discovery/DiscoveryMissionsTest`: the `known` gate, the signal kind, the offers a find makes, an
   untaken offer that lapses out of range, a distress call that goes cold.
 - `Missions/MissionSourcesTest`: a loss opens a Recover project whose contract is tracked as a
