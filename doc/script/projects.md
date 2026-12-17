@@ -114,7 +114,7 @@ Watches conditions and runs consequences, so nothing polls by hand:
 
 1. `ProjectDefs` (the kinds above as data), `ProjectComponent`, and `ProjectSystem` with conditions,
    consequences, escrow and `next`; a debug listing of projects in the economy sim summary. Done
-   (`Economy/ProjectsTest` checks the manager).
+   (`Economy/ProjectsTest` checks the manager, `Economy/ContractPayTest` what contracts pay).
 2. Decomposition for **Supply** (a haul contract on the job board: a fee a unit delivered to the
    station's bid, out of the escrow, at most `ProjectMethods.feeShare` of the item's start price, for
    the captains `takers` allows) and **Build ship** (order at a shipyard out of the escrow, through the

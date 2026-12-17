@@ -17,12 +17,14 @@ Core/ManagedReturnsTest
 Core/ScaleProbe
 Discovery/DiscoveryMissionsTest
 Discovery/DiscoveryTest
+Economy/ContractPayTest
 Economy/EconomyTallyTest
 Economy/IndustryRulesTest
 Economy/ProductionWaitTest
 Economy/ProjectsTest
 Economy/RecipeChainTest
 Economy/StationModulesTest
+Economy/TradeTest
 Gen/PlanetTypesTest
 Gen/RuleConditionsTest
 Gen/StarTypesTest
